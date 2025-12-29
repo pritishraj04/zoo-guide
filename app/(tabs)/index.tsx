@@ -1,98 +1,184 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import CustomMap from '@/components/CustomMap';
+import FeaturedCarousel from '@/components/FeaturedCarousel';
+import MapSearchBar from '@/components/MapSearchBar';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+import UnifiedAttractionCard from '@/components/UnifiedAttractionCard';
+import { Colors } from '@/constants/Colors';
+import { attractions } from '@/data/mockAttractions';
+import { useUserLocation } from '@/hooks/useUserLocation';
+import { getMapCoordinates } from '@/utils/GeoUtils';
+import { findClosestNode, findPath } from '@/utils/PathFinder';
+import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React, { useMemo, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const { location: userLocation } = useUserLocation();
+  const [showFeatured, setShowFeatured] = useState(true);
+  const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [route, setRoute] = useState<{ x: number; y: number }[]>([]); // Route state
+  const router = useRouter();
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const visiblePins = useMemo(() => {
+    if (!searchQuery) return attractions;
+    return attractions.filter(a => a.name.toLowerCase().includes(searchQuery.toLowerCase()));
+  }, [searchQuery]);
+
+  const selectedAttraction = useMemo(() =>
+    attractions.find(a => a.id === selectedPinId),
+    [selectedPinId]);
+
+  const handleBackdropPress = () => {
+    setShowFeatured(false);
+  };
+
+  const handPinPress = (id: string) => {
+    setSelectedPinId(id);
+    setShowFeatured(false); // Hide carousel if pin clicked
+    setRoute([]); // Clear route on new selection
+  };
+
+  const handleNavigate = () => {
+    if (!selectedAttraction) return;
+
+    // Default start to a fixed point if no user location (for testing) or use actual location
+    let startPos = { x: 50, y: 95 }; // Entrance
+    if (userLocation) {
+      const { latitude, longitude } = userLocation.coords;
+      startPos = getMapCoordinates(latitude, longitude);
+    }
+
+    const startNodeId = findClosestNode(startPos.x, startPos.y);
+    const endNodeId = findClosestNode(selectedAttraction.mapPosition.x, selectedAttraction.mapPosition.y);
+
+    if (startNodeId && endNodeId) {
+      const path = findPath(startNodeId, endNodeId);
+      // Include start and end exact points for smoother look
+      const fullPath = [
+        { x: startPos.x, y: startPos.y },
+        ...path,
+        { x: selectedAttraction.mapPosition.x, y: selectedAttraction.mapPosition.y }
+      ];
+      setRoute(fullPath);
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      <StatusBar style="dark" />
+
+      {/* LAYER 1: Custom Map (Base) */}
+      <CustomMap
+        userLocation={userLocation}
+        attractions={visiblePins}
+        onPinPress={handPinPress} // We lift state up
+        selectedPinId={selectedPinId} // Pass down selection
+        routePoints={route}
+      />
+
+      {/* LAYER 2: Backdrop (Middle) */}
+      {showFeatured && (
+        <TouchableOpacity
+          style={styles.backdrop}
+          activeOpacity={1}
+          onPress={handleBackdropPress}
+        >
+          <View style={styles.exploreHint}>
+            <Text style={styles.exploreText}>Tap the map to explore</Text>
+          </View>
+        </TouchableOpacity>
+      )}
+
+      {/* LAYER 3: Search HUD (Top) */}
+      <MapSearchBar
+        value={searchQuery}
+        onChangeText={(text) => {
+          setSearchQuery(text);
+          if (showFeatured && text.length > 0) setShowFeatured(false);
+        }}
+        onTimingsPress={() => console.log('Navigate to Timings')}
+      />
+
+      {/* LAYER 4: Featured Carousel (Top Overlay) */}
+      {showFeatured && (
+        <FeaturedCarousel attractions={attractions} />
+      )}
+
+      {/* LAYER 5: Map Pin Overlay (Unified Card) (Bottom Overlay) */}
+      {/* Only show if not featuring carousel and we have a selection */}
+      {!showFeatured && selectedAttraction && (
+        <View style={{ position: 'absolute', bottom: 0, width: '100%', zIndex: 100 }}>
+          <UnifiedAttractionCard
+            data={selectedAttraction}
+            variant="map-overlay"
+            onPress={() => router.push(`/attraction/${selectedAttraction.id}`)}
+            onClose={() => setSelectedPinId(null)}
+            onNavigate={handleNavigate}
+          />
+        </View>
+      )}
+
+      {/* LAYER 6: Toggle Button (FAB) */}
+      {/* Hide if Featured is showing OR if a card is open */}
+      {!showFeatured && !selectedAttraction && (
+        <TouchableOpacity
+          style={styles.fab}
+          onPress={() => {
+            setSelectedPinId(null);
+            setShowFeatured(true);
+            setRoute([]);
+          }}
+        >
+          <IconSymbol name="star.fill" size={24} color="white" />
+        </TouchableOpacity>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
+  container: {
+    flex: 1,
+    backgroundColor: '#fff',
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    zIndex: 10,
+    justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
+  exploreHint: {
     position: 'absolute',
+    top: 180, // Approximate below search bar
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
   },
+  exploreText: {
+    color: 'white',
+    fontWeight: '600',
+  },
+  fab: {
+    position: 'absolute',
+    right: 16,
+    bottom: 32,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.accent,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    zIndex: 30, // Above map, below overlays
+  }
 });

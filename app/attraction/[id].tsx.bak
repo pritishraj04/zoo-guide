@@ -1,0 +1,47 @@
+import { animals } from '@/data/mockAnimals';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+export default function AnimalDetailScreen() {
+    const { id } = useLocalSearchParams();
+    const animal = animals.find(a => a.id === id);
+
+    if (!animal) {
+        return (
+            <SafeAreaView className="flex-1 justify-center items-center">
+                <Text>Animal not found</Text>
+            </SafeAreaView>
+        );
+    }
+
+    return (
+        <SafeAreaView className="flex-1 bg-background" edges={['bottom']}>
+            <Stack.Screen options={{ title: animal.name, headerBackTitle: 'Back' }} />
+            <ScrollView>
+                <View className="h-64 bg-gray-300 items-center justify-center mb-4">
+                    <Text className="text-gray-500">Image Placeholder</Text>
+                </View>
+                <View className="p-5">
+                    <View className="flex-row justify-between items-center mb-2">
+                        <Text className="text-3xl font-bold text-primary">{animal.name}</Text>
+                    </View>
+                    <View className="flex-row gap-2 mb-4">
+                        <View className="bg-primary/10 px-3 py-1 rounded-full">
+                            <Text className="text-primary font-medium">{animal.category}</Text>
+                        </View>
+                        <View className={`px-3 py-1 rounded-full ${animal.threatLevel === 'Endangered' ? 'bg-red-100' : 'bg-green-100'}`}>
+                            <Text className={`${animal.threatLevel === 'Endangered' ? 'text-red-600' : 'text-green-700'} font-medium`}>
+                                {animal.threatLevel}
+                            </Text>
+                        </View>
+                    </View>
+
+                    <Text className="text-gray-700 text-lg leading-7">
+                        {animal.description || "Description coming soon."}
+                    </Text>
+                </View>
+            </ScrollView>
+        </SafeAreaView>
+    );
+}
