@@ -22,13 +22,24 @@ export default function MapRoute({ routePoints }: MapRouteProps) {
     return (
         <View style={[StyleSheet.absoluteFill, { zIndex: 10, pointerEvents: 'none' }]}>
             <Svg height="100%" width="100%" viewBox="0 0 100 100">
+                {/* Shadow/Border Layer */}
+                <Polyline
+                    points={pointsString}
+                    fill="none"
+                    stroke="rgba(0,0,0,0.3)"
+                    strokeWidth="1.2" // Slightly larger for border effect
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                />
+
+                {/* Main Path Layer */}
                 <Polyline
                     points={pointsString}
                     fill="none"
                     stroke={Colors.primary || 'forestgreen'}
-                    strokeWidth="0.8"
+                    strokeWidth="0.8" // Main width
                     strokeLinecap="round"
-                    strokeDasharray="2, 2"
+                    strokeLinejoin="round"
                 />
             </Svg>
         </View>
